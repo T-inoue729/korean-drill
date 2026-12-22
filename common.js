@@ -56,8 +56,8 @@ const words=A=>{const $=s=>document.querySelector(s),app=$('#app'),esc=s=>String
   $('#pv').onclick=()=>detail(L[i-1].id);$('#nx').onclick=()=>detail(L[i+1].id);
   $('#p3').onclick=async()=>{const fb=$('#fb');fb.innerHTML='<div class="exp g">🎤 声に出してください…（6秒）</div>';if(A.rec)$('#p4').disabled=true;const r=await A.listen();if(!alive())return;if(A.rec)$('#p4').disabled=false;
    if(r===null){fb.innerHTML='<div class="exp b">この端末は音声認識に未対応です。お手本をまねして言ってみましょう。</div><button class="play" id="dn">✓ 練習した</button>';$('#dn').onclick=()=>{bump(null);fb.innerHTML='<div class="exp g">練習回数を記録しました。</div>'};return}
-   if(!r.length){fb.innerHTML='<div class="exp b">声を認識できませんでした。もう一度、はっきり話してみましょう。</div>';return}
-   const m=Math.max(...r.map(t=>A.sim(t,A.spk(d))));bump(m);fb.innerHTML=`<div class="exp ${m>=70?'g':'b'}">認識結果：${esc(r[0])}<br>一致度 ${m}点　${m>=70?'いい発音です！':'もう一度、「ゆっくり」を聞いてまねしてみましょう。'}</div>`};
+   if(!r.length){fb.innerHTML=`<div class="exp b">${r.err||'声を認識できませんでした。もう一度、はっきり話してみましょう。'}</div>`;return}
+   const m=Math.max(...r.map(t=>A.sim(t,A.spk(d))));bump(m);fb.innerHTML=`<div class="exp ${m>=70?'g':'b'}">認識結果：${esc(r[0])}<br>一致度 ${m}点　${m>=70?'通じました！':'もう一度、「ゆっくり」を聞いてまねしてみましょう。'}</div>`};
   if(A.rec){let clip='';const ids=['p1','p2','p3'];$('#p4').onclick=async()=>{const b=$('#p4');if(A.recStop()){return}
    ids.forEach(x=>$('#'+x).disabled=true);b.disabled=true;$('#rc').innerHTML='<div class="exp g">🔊 お手本のあと、録音が始まります（あなたの番）</div>';
    await A.say(A.spk(d),A.rate());if(!alive())return;

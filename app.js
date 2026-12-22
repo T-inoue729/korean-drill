@@ -13,10 +13,15 @@ const acc=k=>Common.acc(st,k);
 const hg=s=>s.replace(/[^\uAC00-\uD7A3]/g,'');
 function lc(a,b){const d=[];for(let i=0;i<=a.length;i++)d[i]=Array(b.length+1).fill(0);
  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=a[i-1]===b[j-1]?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);return d[a.length][b.length]}
-const sim=(a,b)=>{a=hg(a);b=hg(b);return a&&b?Math.round(100*lc(a,b)/Math.max(a.length,b.length)):0};
+const sim1=(a,b)=>{a=hg(a);b=hg(b);return a&&b?Math.round(100*lc(a,b)/Math.max(a.length,b.length)):0};
+// 認識結果の数字は、漢数詞と固有語の両方の読みで比べて高い方を採る
+const sinoN=n=>{let s='';for(const [v,w] of [[10000,'만'],[1000,'천'],[100,'백'],[10,'십']]){const q=Math.floor(n/v);if(q){s+=(q>1?sinoN(q):'')+w;n%=v}}return s+['','일','이','삼','사','오','육','칠','팔','구'][n]};
+const natN=n=>n===20?'스무':n>0&&n<100?['','열','스물','서른','마흔','쉰','예순','일흔','여든','아흔'][Math.floor(n/10)]+['','한','두','세','네','다섯','여섯','일곱','여덟','아홉'][n%10]:sinoN(n);
+const sim=(a,b)=>{const t=a.replace(/(\d),(?=\d{3})/g,'$1');return Math.max(sim1(t.replace(/\d+/g,n=>sinoN(+n)),b),sim1(t.replace(/\d+/g,n=>natN(+n)),b))};
 // 音声認識（韓国語）。使えなければ null、聞き取れなければ []
+const SRERR={'not-allowed':'マイクまたは音声認識が許可されていません。端末やブラウザの設定で許可してください。','service-not-allowed':'この端末では音声認識が許可されていません。端末やブラウザの設定を確認してください。','audio-capture':'マイクが使えません。接続と設定を確認してください。',network:'通信エラーで音声認識を使えませんでした。接続を確認してください。','language-not-supported':'この端末の音声認識は韓国語に対応していません。'};
 function listen(){return new Promise(res=>{if(!SR)return res(null);let t=[],r;try{r=new SR()}catch(e){return res(null)}
- r.lang='ko-KR';r.maxAlternatives=3;r.onresult=e=>{t=[...e.results[0]].map(a=>a.transcript)};r.onend=()=>res(t);r.onerror=()=>res(t);
+ r.lang='ko-KR';r.maxAlternatives=3;r.onresult=e=>{t=[...e.results[0]].map(a=>a.transcript)};r.onend=()=>res(t);r.onerror=e=>{const x=e&&e.error;if(x&&x!=='no-speech'&&x!=='aborted')t.err=SRERR[x]||'音声認識を利用できませんでした（発音の問題ではありません）。';res(t)};
  try{r.start()}catch(e){return res(null)}setTimeout(()=>{try{r.stop()}catch(e){}setTimeout(()=>res(t),1500)},6000)})}
 let lastSec=null;const back=()=>lastSec?section(lastSec):home();
 const SECN={m:'🔤 文字',p:'📖 フレーズ',c:'💬 会話',r:'🔁 復習'};
@@ -32,7 +37,7 @@ function settings(){const c=st.cfg;app.innerHTML=`<div class="bar"><a href="#" i
  Common.bindBackup('korean',DEF,()=>st,v=>{st=v;save()},home)}
 function section(k){stop();lastSec=k;const c=st.cfg,nm=Object.keys(st.miss).length;let h='';
  if(k==='m')h=`<button class="card" id="hc"><b>ハングル文字表</b><span>母音・子音を聞いて覚える（タップで発音）</span><em>まずここから</em></button><button class="card" id="hq"><b>ハングル聞き取りクイズ</b><span>音を聞いて、正しい文字を選ぶ</span><em>${acc('hq')}</em></button><button class="card" id="rw"><b>読み書き（パッチム・連音）</b><span>終声の音・つなげ読み・文字の組み立て</span><em>4つの練習</em></button>`;
- else if(k==='p')h=`<div class="set">モード <select id="md"><option value="p" ${c.mode=='p'?'selected':''}>練習（聞く→まねる）</option><option value="q" ${c.mode=='q'?'selected':''}>クイズ（聞き取り）</option></select>　ステージ分け <select id="by"><option value="s" ${c.by=='s'?'selected':''}>場面別</option><option value="l" ${c.by=='l'?'selected':''}>長さ別（短い文から）</option></select></div><div class="menu">${(c.by==='l'?LSTG:STG).map(g=>`<button class="card" data-g="${g[0]}"><b>ステージ${g[0]}：${g[1]}</b><span>${g[2]}</span><em>${acc(c.mode+(c.by==='l'?'L':'')+g[0])}　${DATA.filter(d=>(c.by==='l'?lstage(d):d.s)===g[0]).length}文</em></button>`).join('')}<button class="card" id="nc"><b>数字表（漢数詞・固有語）</b><span>値段と個数の数え方を聞いて覚える</span><em>まずここから</em></button><button class="card" id="nq"><b>数字・値段クイズ</b><span>聞いて、数字や値段を選ぶ</span><em>値段 ${acc('nw')}</em></button></div>`;
+ else if(k==='p')h=`<div class="set">モード <select id="md"><option value="p" ${c.mode=='p'?'selected':''}>練習（聞く→まねる）</option><option value="q" ${c.mode=='q'?'selected':''}>クイズ（聞き取り）</option></select>　ステージ分け <select id="by"><option value="s" ${c.by=='s'?'selected':''}>場面別</option><option value="l" ${c.by=='l'?'selected':''}>長さ別（短い文から）</option></select></div><div class="menu">${(c.by==='l'?LSTG:STG).map(g=>`<button class="card" data-g="${g[0]}"><b>ステージ${g[0]}：${g[1]}</b><span>${g[2]}</span><em>${acc(c.mode+(c.by==='l'?'L':'')+g[0])}　${DATA.filter(d=>(c.by==='l'?lstage(d):d.s)===g[0]).length}文（1回8問まで）</em></button>`).join('')}<button class="card" id="nc"><b>数字表（漢数詞・固有語）</b><span>値段と個数の数え方を聞いて覚える</span><em>まずここから</em></button><button class="card" id="nq"><b>数字・値段クイズ</b><span>聞いて、数字や値段を選ぶ</span><em>値段 ${acc('nw')}</em></button></div>`;
  else if(k==='c')h=`<button class="card" id="sc"><b>場面別の会話（ロールプレイ）</b><span>相手のセリフを聞いて、返事を選ぶ</span><em>${SCENES.length}場面</em></button><button class="card" id="sk"><b>自分から話しかける練習</b><span>日本語の指示を見て、韓国語で言ってみる（ヒントなしほど高得点）</span><em>${SPEAK.length}問</em></button>`;
  else h=`<button class="card" id="rv" ${nm?'':'disabled'}><b>苦手の復習（70点未満・不正解）</b><span>全ステージの苦手な文から出題（70点以上で消えます）</span><em>${nm?nm+'文が復習待ち':'復習する文はありません'}</em></button><p class="foot">自己判定（「言えた」）の回数：${(st.s.self||{n:0}).n}回（平均点には含みません）</p><p class="foot">毎日の復習は、ホームの「📅今日の5問」が間隔をあけて自動で出題します。</p><p class="foot"><a href="#" id="rs">記録をリセット</a></p>`;
  app.innerHTML=`<div class="bar"><a href="#" id="bk">← ホーム</a><span>${SECN[k]}</span></div><h1>${SECN[k]}</h1>${h}`;$('#bk').onclick=e=>{e.preventDefault();home()};
@@ -41,13 +46,13 @@ function section(k){stop();lastSec=k;const c=st.cfg,nm=Object.keys(st.miss).leng
  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>run(+b.dataset.g));
  if(k==='p'){const cf=()=>{c.mode=$('#md').value;c.by=$('#by').value;save();section('p')};$('#md').onchange=cf;$('#by').onchange=cf}}
 function run(stg,rv){const c=st.cfg,mode=c.mode;stop();
- let L=DATA.filter(d=>rv?st.miss[d.id]:(c.by==='l'?lstage(d):d.s)===stg);if(!L.length){alert('出題できる文がありません。');return back()}L=sh(L).slice(0,8);if(mode==='p'&&!rv&&c.by==='l')L.sort((a,b)=>hgLen(a)-hgLen(b));
+ let L=DATA.filter(d=>rv?st.miss[d.id]:(c.by==='l'?lstage(d):d.s)===stg);if(!L.length){alert('出題できる文がありません。');return back()}const seen=st.seen=st.seen||{},byLen=mode==='p'&&!rv&&c.by==='l';L=sh(L).sort((a,b)=>(seen[a.id]||0)-(seen[b.id]||0)||(byLen?hgLen(a)-hgLen(b):0)).slice(0,8);if(byLen)L.sort((a,b)=>hgLen(a)-hgLen(b));
  const my=tok,alive=()=>my===tok;let i=0,ok=0;const ng=[];
  const rec=(d,sc)=>{const k=mode+(c.by==='l'?'L'+lstage(d):d.s),z=st.s[k]=st.s[k]||{n:0,sum:0};z.n++;z.sum+=sc;sc<70?st.miss[d.id]=1:delete st.miss[d.id];save()};
  const head=()=>`<div class="bar"><a href="#" id="bk">← 戻る</a><span>${stg?'ステージ'+stg:'復習'}　${i+1} / ${L.length}</span></div>`;
  const nxt=()=>`<button class="next">${i+1<L.length?'次へ':'結果を見る'}</button>`;
  const go=()=>{$('.next').onclick=()=>{i++;item()}};
- const item=()=>{if(!alive())return;if(i>=L.length)return end();const d=L[i];mode==='q'?qz(d):pr(d)};
+ const item=()=>{if(!alive())return;if(i>=L.length)return end();const d=L[i];seen[d.id]=(seen[d.id]||0)+1;save();mode==='q'?qz(d):pr(d)};
  const pr=async d=>{
   app.innerHTML=head()+`<div class="q"><div class="ko">${d.k}</div>${c.kana?`<div class="ka">${d.y}</div>`:''}<div>${d.j}</div><small style="text-align:left">${d.e}</small></div><button class="play" id="p1">▶ 聞く</button><button class="play" id="p2">▶ ゆっくり</button><button class="play" id="p3">🎤 声に出す</button><button class="play" id="p4">🎙 お手本のあとに録音して聞き比べ</button><div id="rc"></div><div id="fb" aria-live="polite"></div>`;
   $('#bk').onclick=e=>{e.preventDefault();stop();back()};$('#p1').onclick=()=>say(d.k,c.rate);$('#p2').onclick=()=>say(d.k,.6);
@@ -65,8 +70,8 @@ function run(stg,rv){const c=st.cfg,mode=c.mode;stop();
   let first=true;const fin=(sc,msg,self)=>{if(first){first=false;if(self){st.s.self=st.s.self||{n:0,sum:0};st.s.self.n++;save();ok++}else{rec(d,sc);sc>=70?ok++:ng.push(d)}}$('#fb').innerHTML=`<div class="exp ${sc>=70?'g':'b'}">${msg}</div>${nxt()}`;go()};
   $('#p3').onclick=async()=>{const fb=$('#fb');fb.innerHTML='<div class="exp g">🎤 お手本のあとに、声に出してください…（6秒）</div>';$('#p4').disabled=true;const r=await listen();if(!alive())return;$('#p4').disabled=false;
    if(r===null){fb.innerHTML=`<div class="exp b">この端末は音声認識に未対応です。自分で判定してください。</div><div class="row"><button class="play" id="ok">言えた</button><button id="ag">もう一度</button></div>`;$('#ok').onclick=()=>fin(100,'よくできました！（自己判定・平均点には入りません）',true);$('#ag').onclick=()=>{fb.innerHTML=''};return}
-   if(!r.length){fb.innerHTML='<div class="exp b">声を認識できませんでした。もう一度、はっきり話してみましょう。</div>';return}
-   const b=Math.max(...r.map(t=>sim(t,d.k)));fin(b,`認識結果：${r[0]}<br>一致度 ${b}点　${b>=70?'いい発音です！':'もう一度、「ゆっくり」を聞いてまねしてみましょう。'}`)};
+   if(!r.length){fb.innerHTML=`<div class="exp b">${r.err||'声を認識できませんでした。もう一度、はっきり話してみましょう。'}</div>`;return}
+   const b=Math.max(...r.map(t=>sim(t,d.k)));fin(b,`認識結果：${r[0]}<br>認識の一致度 ${b}点　${b>=70?'通じました！':'もう一度、「ゆっくり」を聞いてまねしてみましょう。'}`)};
   await say(d.k,c.rate)};
  const qz=async d=>{const A=i%2===0,opts=sh([d,...sh(DATA.filter(x=>x.id!==d.id&&x.j!==d.j)).slice(0,3)]);
   app.innerHTML=head()+`<div class="q">${A?'<span id="stt">🔊 聞いて、意味を選んでください</span>':`<div>${d.j}</div><small style="text-align:left">韓国語はどれ？</small>`}</div>${A?'<button class="play" id="pl">▶ もう一度聞く</button>':''}<div class="ch" id="cc">${opts.map((x,j)=>`<button data-j="${j}">${'ABCD'[j]}. ${A?x.j:x.k+'<br><small>'+x.y+'</small>'}</button>`).join('')}</div><div id="fb" aria-live="polite"></div>`;
@@ -78,7 +83,7 @@ function run(stg,rv){const c=st.cfg,mode=c.mode;stop();
  item()}
 const syl=(ci,vi)=>String.fromCharCode(0xAC00+(ci*21+vi)*28);
 function chart(){stop();const c=st.cfg;
- app.innerHTML=`<div class="bar"><a href="#" id="bk">← 戻る</a><span>ハングル文字表</span></div><h1>ハングル文字表<small>タップで発音を聞く</small></h1><h2>母音（まず10個）</h2><div class="g5">${VOW.map((v,j)=>`<button class="hb" data-v="${j}"><span class="ko">${v[0]}</span>${v[2]}</button>`).join('')}</div><h2>子音（19個）</h2><div class="g5">${CON.map((r,j)=>`<button class="hb" data-c="${j}"><span class="ko">${r[0]}</span>${r[2].split(' ')[0]}</button>`).join('')}</div><div class="rv" id="cm">文字をタップしてください。</div><p class="foot">子音＋母音で1文字になります（例：ㄱ＋ㅏ＝가）。子音をタップすると、母音との組み合わせが出ます。</p>`;
+ app.innerHTML=`<div class="bar"><a href="#" id="bk">← 戻る</a><span>ハングル文字表</span></div><h1>ハングル文字表<small>タップで発音を聞く</small></h1><h2>母音（まず12個）</h2><div class="g5">${VOW.map((v,j)=>`<button class="hb" data-v="${j}"><span class="ko">${v[0]}</span>${v[2]}</button>`).join('')}</div><h2>子音（19個）</h2><div class="g5">${CON.map((r,j)=>`<button class="hb" data-c="${j}"><span class="ko">${r[0]}</span>${r[2].split(' ')[0]}</button>`).join('')}</div><div class="rv" id="cm">文字をタップしてください。</div><p class="foot">子音＋母音で1文字になります（例：ㄱ＋ㅏ＝가）。子音をタップすると、母音との組み合わせが出ます。</p>`;
  $('#bk').onclick=e=>{e.preventDefault();stop();back()};
  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=VOW[+b.dataset.v];say(syl(11,v[1]),c.rate);$('#cm').innerHTML=`<b>${v[0]}</b>＝${v[2]}　${v[3]}`});
  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const r=CON[+b.dataset.c],k=r[2].split(' ');say(syl(r[1],0),c.rate);
@@ -126,7 +131,7 @@ function scene(si){stop();const c=st.cfg,S=SCENES[si],my=tok,alive=()=>my===tok;
    $('#fb').innerHTML=`<div class="exp ${g?'g':'b'}"><b>${g?'正解！':'おしい！'}</b>　${t[4]}</div><div class="row"><button class="play" id="rp">▶ 返事を聞く</button><button class="play" id="sp">🎤 言ってみる</button></div><div id="sr"></div><button class="next">${i+1<S.t.length?'次へ':'結果を見る'}</button>`;
    $('#rp').onclick=()=>say(right[0],c.rate);$('.next').onclick=()=>{i++;item()};
    $('#sp').onclick=async()=>{$('#sr').innerHTML='<div class="exp g">🎤 正しい返事を声に出してください…（6秒）</div>';const r=await listen();if(!alive())return;
-    $('#sr').innerHTML=r===null?'<div class="exp b">この端末は音声認識に未対応です。「返事を聞く」をまねして言ってみましょう。</div>':!r.length?'<div class="exp b">声を認識できませんでした。</div>':(()=>{const m=Math.max(...r.map(x=>sim(x,right[0])));return`<div class="exp ${m>=70?'g':'b'}">認識結果：${r[0]}<br>一致度 ${m}点　${m>=70?'いい発音です！':'もう一度、まねしてみましょう。'}</div>`})()};});
+    $('#sr').innerHTML=r===null?'<div class="exp b">この端末は音声認識に未対応です。「返事を聞く」をまねして言ってみましょう。</div>':!r.length?`<div class="exp b">${r.err||'声を認識できませんでした。'}</div>`:(()=>{const m=Math.max(...r.map(x=>sim(x,right[0])));return`<div class="exp ${m>=70?'g':'b'}">認識結果：${r[0]}<br>認識の一致度 ${m}点　${m>=70?'通じました！':'もう一度、まねしてみましょう。'}</div>`})()};});
   await say(t[0],c.rate)};
  const end=()=>{const k='sc'+S.n,z=st.s[k]=st.s[k]||{n:0,sum:0};z.n++;z.sum+=Math.round(100*ok/S.t.length);save();app.innerHTML=`<h1>結果<small>${S.n}</small></h1><p class="score">${ok} / ${S.t.length}</p><div class="row"><button class="card" id="ag">もう一度</button><button class="card" id="hm">場面の一覧へ</button></div>`;$('#ag').onclick=()=>scene(si);$('#hm').onclick=smenu};
  item()}
@@ -143,8 +148,8 @@ function skrun(gi){stop();const c=st.cfg,G=[...new Set(SPEAK.map(x=>x.sc))],my=t
   $('#hint').onclick=()=>{if(ok)return;h=Math.min(2,h+1);$('#hn').innerHTML=h===1?`<div class="ka">${d.y}</div>`:`<div class="ko" style="font-size:1.5rem">${d.k}</div><div class="ka">${d.y}</div><div>${d.j}</div>`;if(h===2)say(d.k,c.rate)};
   $('#mic').onclick=async()=>{const fb=$('#fb');fb.innerHTML='<div class="exp g">🎤 韓国語で言ってください…（6秒）</div>';const r=await listen();if(!alive()||ok)return;
    if(r===null){fb.innerHTML=`<div class="exp b">この端末は音声認識に未対応です。自分で判定してください。</div><div class="row"><button class="play" id="yes">言えた</button><button id="no">もう一度</button></div>`;$('#yes').onclick=()=>win('',true);$('#no').onclick=()=>{fb.innerHTML=''};return}
-   if(!r.length){fb.innerHTML='<div class="exp b">声を認識できませんでした。もう一度、はっきり話してみましょう。</div>';return}
-   const m=Math.max(...r.map(t=>sim(t,d.k)));if(m>=70)win(r[0]);else fb.innerHTML=`<div class="exp b">認識結果：${r[0]}<br>一致度 ${m}点　もう一度、またはヒントを使ってみましょう。</div>`}};
+   if(!r.length){fb.innerHTML=`<div class="exp b">${r.err||'声を認識できませんでした。もう一度、はっきり話してみましょう。'}</div>`;return}
+   const m=Math.max(...r.map(t=>sim(t,d.k)));if(m>=70)win(r[0]);else fb.innerHTML=`<div class="exp b">認識結果：${r[0]}<br>認識の一致度 ${m}点　もう一度、またはヒントを使ってみましょう。</div>`}};
  const end=()=>{const kk=selfN?'self':key,z=st.s[kk]=st.s[kk]||{n:0,sum:0};z.n++;z.sum+=Math.round(100*pts/(3*L.length));save();app.innerHTML=`<h1>結果<small>自分から話しかける</small></h1><p class="score">★ ${pts} / ${3*L.length}</p><p>ヒントなしで言えるほど星が増えます。</p><div class="row"><button class="card" id="ag">もう一度</button><button class="card" id="hm">一覧へ</button></div>`;$('#ag').onclick=()=>skrun(gi);$('#hm').onclick=skmenu};
  item()}
 const VL={'ㅓ':'口大','ㅗ':'口丸','ㅜ':'突出','ㅡ':'横'},ktag=(r,vj)=>((r[3].startsWith('激音')?'激 ':r[3].startsWith('濃音')?'濃 ':'')+(VL[vj]||'')).trim();
@@ -191,7 +196,7 @@ function daily(fresh){stop();const T=tdy(),c=st.cfg,my=tok,alive=()=>my===tok;
    const r=Common.review(st,d.id,g,T);if(g)S.ok++;S.i++;Common.markDay(st,T);save();
    $('#fb').innerHTML=`<div class="exp ${g?'g':'b'}"><b>${g?'正解！':'おしい！'}</b>　${g?'次の復習は '+IV[r.b-1]+'日後':'明日もう一度出ます'}<br><b>${d.k}</b>　${d.y}<br>${d.j}　${d.e}</div><div class="row"><button class="play" id="rp">▶ 聞く</button><button class="play" id="sp">🎤 言ってみる</button></div><div id="sr"></div><button class="next">${S.i<L.length?'次へ':'結果を見る'}</button>`;
    $('#rp').onclick=()=>say(d.k,c.rate);$('.next').onclick=item;
-   $('#sp').onclick=async()=>{$('#sr').innerHTML='<div class="exp g">🎤 声に出してください…（6秒）</div>';const t=await listen();if(!alive())return;$('#sr').innerHTML=t===null?'<div class="exp b">この端末は音声認識に未対応です。お手本をまねして言ってみましょう。</div>':!t.length?'<div class="exp b">声を認識できませんでした。</div>':(()=>{const m=Math.max(...t.map(x=>sim(x,d.k)));return`<div class="exp ${m>=70?'g':'b'}">認識結果：${t[0]}　一致度 ${m}点</div>`})()};
+   $('#sp').onclick=async()=>{$('#sr').innerHTML='<div class="exp g">🎤 声に出してください…（6秒）</div>';const t=await listen();if(!alive())return;$('#sr').innerHTML=t===null?'<div class="exp b">この端末は音声認識に未対応です。お手本をまねして言ってみましょう。</div>':!t.length?`<div class="exp b">${t.err||'声を認識できませんでした。'}</div>`:(()=>{const m=Math.max(...t.map(x=>sim(x,d.k)));return`<div class="exp ${m>=70?'g':'b'}">認識結果：${t[0]}　認識の一致度 ${m}点</div>`})()};
    say(d.k,c.rate)});
   if(A)await say(d.k,c.rate)};
  const end=()=>{Common.markDay(st,T);save();
@@ -210,3 +215,6 @@ function recClip(maxMs){return new Promise(async res=>{
 const WORDS=Common.words({DATA,groups:STG.map(g=>[g[0],g[1]]),gid:d=>d.s,text:d=>d.k,read:d=>d.y,mean:d=>d.j,tip:d=>d.e,spk:d=>d.k,st:()=>st,save,say,listen,sim,rec:recClip,recStop:()=>{if(curRec){try{curRec.r.stop()}catch(e){}return true}return false},tok:()=>tok,stop,wait,rate:()=>st.cfg.rate,home:()=>home()});
 home();
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+
+// ハングルの要素に lang を付ける
+new MutationObserver(()=>document.querySelectorAll('.ko:not([lang])').forEach(e=>e.lang='ko')).observe(document.body,{childList:true,subtree:true});document.querySelectorAll('.ko').forEach(e=>e.lang='ko');

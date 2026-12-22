@@ -1,1 +1,1 @@
-:root{--ac:#2f4b8f}@media(prefers-color-scheme:dark){:root{--ac:#8fb0ff}}
+:root{--ac:#2f4b8f;--ac-fg:#fff}@media(prefers-color-scheme:dark){:root{--ac:#8fb0ff;--ac-fg:#1d2433}}
